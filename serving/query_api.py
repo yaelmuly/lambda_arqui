@@ -14,7 +14,7 @@ Este módulo representa la Serving Layer explícita de la Arquitectura Lambda.
 from fastapi import FastAPI, HTTPException
 import psycopg2
 from psycopg2.extras import RealDictCursor
-from datetime import date
+from datetime import date, datetime
 import os
 from dotenv import load_dotenv
 
@@ -117,6 +117,78 @@ def get_summary():
         cur.close()
         conn.close()
 
+def build_batch_horizon(
+    realtime_alerts: list[dict], last_run: dict | None, now: datetime
+) -> dict:
+    """Describe where the batch view ends and which speed alerts lie beyond it.
+
+    last_run is the latest row of batch_runs (run_at, processed_until) or None
+    if the batch layer has never run. All datetimes are naive local time.
+    """
+    if last_run is None:
+        return {
+            "status": "never_run",
+            "last_run_at": None,
+            "processed_until": None,
+            "age_seconds": None,
+            "speed_alerts_after_horizon": realtime_alerts,
+        }
+
+    processed_until = last_run["processed_until"]
+    if processed_until is None:
+        return {
+            "status": "unknown_horizon",
+            "last_run_at": last_run["run_at"],
+            "processed_until": None,
+            "age_seconds": None,
+            "speed_alerts_after_horizon": realtime_alerts,
+        }
+
+    return {
+        "status": "ok",
+        "last_run_at": last_run["run_at"],
+        "processed_until": processed_until,
+        "age_seconds": (now - processed_until).total_seconds(),
+        "speed_alerts_after_horizon": [
+            alert for alert in realtime_alerts if alert["timestamp"] > processed_until
+        ],
+    }
+
+
+def build_unified_response(
+    patient_id: str,
+    batch_history: list[dict],
+    realtime_alerts: list[dict],
+    last_run: dict | None,
+    now: datetime,
+) -> dict:
+    """Merge batch and speed views. Pure function: no database access."""
+    return {
+        "patient_id": patient_id,
+        "architecture_principle": "Lambda Merge (Batch Precision + Speed Immediacy)",
+        "clinical_view": {
+            "historical_trend_batch": batch_history,
+            "critical_alerts_today_speed": realtime_alerts,
+        },
+        "batch_horizon": build_batch_horizon(realtime_alerts, last_run, now),
+    }
+
+
+def fetch_last_batch_run(cur) -> dict | None:
+    """Latest batch_runs row, or None if the batch has never recorded a run."""
+    try:
+        cur.execute("""
+            SELECT run_at, processed_until
+            FROM batch_runs
+            ORDER BY run_at DESC LIMIT 1
+        """)
+    except psycopg2.errors.UndefinedTable:
+        # The table is created by the first batch run; before that, no horizon.
+        cur.connection.rollback()
+        return None
+    return cur.fetchone()
+
+
 @app.get("/unified/{patient_id}")
 def get_unified_view(patient_id: str):
     """
@@ -156,17 +228,13 @@ def get_unified_view(patient_id: str):
         """, (patient_id, today_str))
         realtime_alerts = cur.fetchall()
 
-        # 3. MERGE (La fusión de ambas capas)
-        unified_response = {
-            "patient_id": patient_id,
-            "architecture_principle": "Lambda Merge (Batch Precision + Speed Immediacy)",
-            "clinical_view": {
-                "historical_trend_batch": batch_history,
-                "critical_alerts_today_speed": realtime_alerts
-            }
-        }
-        
-        return unified_response
+        # 3. HORIZONTE BATCH: hasta dónde llega la vista batch.
+        last_run = fetch_last_batch_run(cur)
+
+        # 4. MERGE (La fusión de ambas capas)
+        return build_unified_response(
+            patient_id, batch_history, realtime_alerts, last_run, datetime.now()
+        )
         
     except Exception as e:
         return {"status": "error", "detail": str(e)}
