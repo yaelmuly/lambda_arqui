@@ -38,7 +38,9 @@ def compute_processed_until(df: pd.DataFrame) -> datetime | None:
     """
     if df.empty or 'timestamp' not in df.columns:
         return None
-    latest = pd.to_datetime(df['timestamp'], errors='coerce').max()
+    # format='ISO8601' accepts values with and without microseconds; otherwise
+    # pandas infers the format from the first row and turns the rest into NaT.
+    latest = pd.to_datetime(df['timestamp'], errors='coerce', format='ISO8601').max()
     return None if pd.isna(latest) else latest.to_pydatetime()
 
 
