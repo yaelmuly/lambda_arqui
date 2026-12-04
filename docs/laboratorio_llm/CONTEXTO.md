@@ -21,7 +21,7 @@ Datos observados en el equipo y confirmados por el estudiante. `PENDIENTE` = aú
 - **Pruebas ejecutadas:** ver [PRUEBAS.md](PRUEBAS.md); respuestas JSON en `evidencias/`.
 - **Efectos en las vistas:** estática, tabla `batch_runs` y relaciones batch→`batch_runs`→API; física, sin cambios; dinámica, `INSERT batch_runs` por ciclo y una lectura extra en `/unified`. Diagramas finales en `REPORTE_INDIVIDUAL.md` §4.
 - **Decisión de mejora:** horizonte batch en `GET /unified/{patient_id}`.
-- **Pendientes o límites:** solo macOS 27.2 arm64; un paciente; cambio de día no probado; `speed_alerts_after_horizon` está limitado a 20 (consulta original); motivo del puerto `5434` sin confirmar.
+- **Pendientes o límites:** solo macOS 27.2 arm64; un paciente; cambio de día no probado; `speed_alerts_after_horizon` está limitado a 20 (consulta original); motivo del puerto `5434` inferido (Postgres de Homebrew en `5433` y `5432` ocupado), no confirmado.
 
 ## Revisión del diff (4 dic 2026)
 

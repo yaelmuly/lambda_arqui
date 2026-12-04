@@ -18,7 +18,7 @@
 
 | Archivo o elemento | Estado en git | Propósito |
 |---|---|---|
-| `docker-compose.override.yml` | sin seguimiento | (1) Hace que MLflow sirva los artefactos por HTTP (`--artifacts-destination /mlruns`). Sin esto, `train_model.py` falla con `OSError: [Errno 30] Read-only file system: '/mlruns'`, porque el servidor le indica al cliente una ruta del contenedor (documentado en `docs/superpowers/plans/2026-11-05-levantar-sistema-lambda.md`, intento 4). (2) Publica Postgres en el puerto `5434`. Motivo exacto del cambio de puerto: `PENDIENTE` de confirmar (no quedó registrado en las notas). |
+| `docker-compose.override.yml` | sin seguimiento | (1) Hace que MLflow sirva los artefactos por HTTP (`--artifacts-destination /mlruns`). Sin esto, `train_model.py` falla con `OSError: [Errno 30] Read-only file system: '/mlruns'`, porque el servidor le indica al cliente una ruta del contenedor (documentado en `docs/superpowers/plans/2026-11-05-levantar-sistema-lambda.md`, intento 4). (2) Publica Postgres en el puerto `5434`. Motivo (inferencia, no registrado en las notas): en el Mac hay un Postgres 16 de Homebrew configurado en `5433` (`postgresql.conf`), que movieron ahí en junio porque `5432` ya estaba ocupado (`Address already in use` en su log). Ese servicio estuvo activo del 28 oct al 9 nov, así que el 5 nov `5432` y `5433` probablemente estaban ocupados y `5434` era el primero libre. No se confirmó qué ocupaba `5432` ese día; hoy está libre (`lsof -iTCP:5432` sin resultados). |
 | `.env` | ignorado (`.gitignore`) | `DB_PORT=5434`, en coherencia con el override. No se sube. |
 | `venv/` | ignorado | `pandas 2.3.3` y `mlflow 2.22.5` instalados a mano (`pandas<3`, `mlflow<3`): con pandas 3 falla el import de `wfdb` (`TypeError`) y MLflow 3.18 rechaza el modelo (`untrusted types`). `requirements.txt` no fija esas versiones. |
 | `data/datalake/`, `data/postgres/`, `batch/mlruns` | ignorados | Datos generados: Data Lake, base de Postgres y modelo `model_ecg` registrado en MLflow. |
@@ -226,7 +226,7 @@ Una misma muestra viaja por los dos caminos a la vez. La speed layer la evalúa 
 - **Motivo de la elección frente a alternativas:** el Reto C del manual (endpoint de estado) solo diría si la API está viva. Esta mejora resuelve un problema propio de Lambda: saber dónde termina la vista batch y dónde empieza la speed. Además se puede probar sin infraestructura (función pura) y con ella (pila real).
 - **Pregunta que se resolverá antes de editar código:** si `processed_until` se toma del timestamp de los datos (`timestamp` de las muestras) o de la hora de ejecución. Decisión tentativa: del timestamp de los datos, porque es lo que define qué información cubre el batch.
 - **Siguiente acción concreta para la semana 2:** pedir al agente el plan de archivos y pasos, revisarlo y luego implementar en la rama `feat/batch-horizon` empezando por las pruebas de la función pura.
-- **Estimación personal de tiempo disponible:** `PENDIENTE` (completar a mano).
+- **Estimación personal de tiempo disponible:** 6 horas por semana.
 
 ## 6. Revisión de este avance
 
