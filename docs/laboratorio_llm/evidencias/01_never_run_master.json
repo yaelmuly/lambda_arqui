@@ -1,0 +1,16 @@
+{
+    "patient_id": "PACIENTE-100",
+    "architecture_principle": "Lambda Merge (Batch Precision + Speed Immediacy)",
+    "clinical_view": {
+        "historical_trend_batch": [
+            {
+                "fecha": "2026-11-05",
+                "total_muestras": 328764,
+                "promedio_ecg": -0.3106683973914419,
+                "max_ecg": 1.31,
+                "min_ecg": -0.775
+            }
+        ],
+        "critical_alerts_today_speed": []
+    }
+}

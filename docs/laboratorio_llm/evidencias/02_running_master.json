@@ -1,0 +1,104 @@
+{
+    "patient_id": "PACIENTE-100",
+    "architecture_principle": "Lambda Merge (Batch Precision + Speed Immediacy)",
+    "clinical_view": {
+        "historical_trend_batch": [
+            {
+                "fecha": "2026-12-04",
+                "total_muestras": 9977,
+                "promedio_ecg": -0.3318256991079483,
+                "max_ecg": 1.05,
+                "min_ecg": -0.68
+            },
+            {
+                "fecha": "2026-11-05",
+                "total_muestras": 328764,
+                "promedio_ecg": -0.3106683973914419,
+                "max_ecg": 1.31,
+                "min_ecg": -0.775
+            }
+        ],
+        "critical_alerts_today_speed": [
+            {
+                "timestamp": "2026-12-04T15:33:20.201310",
+                "ecg_value": -0.455
+            },
+            {
+                "timestamp": "2026-12-04T15:33:20.189401",
+                "ecg_value": -0.455
+            },
+            {
+                "timestamp": "2026-12-04T15:33:20.176808",
+                "ecg_value": -0.46
+            },
+            {
+                "timestamp": "2026-12-04T15:33:20.165263",
+                "ecg_value": -0.465
+            },
+            {
+                "timestamp": "2026-12-04T15:33:20.142649",
+                "ecg_value": -0.45
+            },
+            {
+                "timestamp": "2026-12-04T15:33:20.131273",
+                "ecg_value": -0.435
+            },
+            {
+                "timestamp": "2026-12-04T15:33:20.118681",
+                "ecg_value": -0.43
+            },
+            {
+                "timestamp": "2026-12-04T15:33:16.592293",
+                "ecg_value": -0.52
+            },
+            {
+                "timestamp": "2026-12-04T15:33:16.579724",
+                "ecg_value": -0.54
+            },
+            {
+                "timestamp": "2026-12-04T15:33:16.567156",
+                "ecg_value": -0.54
+            },
+            {
+                "timestamp": "2026-12-04T15:33:16.554591",
+                "ecg_value": -0.52
+            },
+            {
+                "timestamp": "2026-12-04T15:33:16.516882",
+                "ecg_value": -0.51
+            },
+            {
+                "timestamp": "2026-12-04T15:33:16.504311",
+                "ecg_value": -0.52
+            },
+            {
+                "timestamp": "2026-12-04T15:33:16.479167",
+                "ecg_value": -0.495
+            },
+            {
+                "timestamp": "2026-12-04T15:33:16.214993",
+                "ecg_value": -0.5
+            },
+            {
+                "timestamp": "2026-12-04T15:33:16.202443",
+                "ecg_value": -0.51
+            },
+            {
+                "timestamp": "2026-12-04T15:33:16.152199",
+                "ecg_value": -0.485
+            },
+            {
+                "timestamp": "2026-12-04T15:33:12.830419",
+                "ecg_value": -0.515
+            },
+            {
+                "timestamp": "2026-12-04T15:33:12.792735",
+                "ecg_value": -0.5
+            },
+            {
+                "timestamp": "2026-12-04T15:33:12.780788",
+                "ecg_value": -0.5
+            }
+        ]
+    }
+}
