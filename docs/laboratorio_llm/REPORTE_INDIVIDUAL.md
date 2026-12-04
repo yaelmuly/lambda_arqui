@@ -292,15 +292,15 @@ La mejora no es de portabilidad. Los ajustes de portabilidad previos (override d
 
 ## 9. Lista de revisión antes de entregar
 
-- [ ] El reporte identifica el commit final y el entorno realmente usado.
-- [ ] La vista estática muestra responsabilidades y dependencias rastreables al código.
-- [ ] La vista física separa los nodos/entornos reales y no confunde componente con contenedor Docker.
-- [ ] La vista dinámica explica un escenario observable en tiempo de ejecución.
-- [ ] Las tres vistas describen la misma versión y usan nombres coherentes.
-- [ ] Cada caja y relación importante tiene evidencia o está marcada como pendiente/inferencia.
-- [ ] La mejora y sus exclusiones están delimitadas.
-- [ ] Los criterios de aceptación se relacionan con pruebas ejecutadas.
-- [ ] Los resultados no probados y las limitaciones se declaran claramente.
-- [ ] Los cambios previos del repositorio se conservaron y los cambios propios se identifican.
+- [x] El reporte identifica el commit final y el entorno realmente usado.
+- [x] La vista estática muestra responsabilidades y dependencias rastreables al código.
+- [x] La vista física separa los nodos/entornos reales y no confunde componente con contenedor Docker.
+- [x] La vista dinámica explica un escenario observable en tiempo de ejecución.
+- [x] Las tres vistas describen la misma versión y usan nombres coherentes.
+- [x] Cada caja y relación importante tiene evidencia o está marcada como pendiente/inferencia.
+- [x] La mejora y sus exclusiones están delimitadas.
+- [x] Los criterios de aceptación se relacionan con pruebas ejecutadas.
+- [x] Los resultados no probados y las limitaciones se declaran claramente.
+- [x] Los cambios previos del repositorio se conservaron y los cambios propios se identifican.
 - [ ] Revisé personalmente los diagramas, el diff, las pruebas y las conclusiones.
 - [ ] El reporte incluye mi análisis individual aunque la implementación sea compartida.

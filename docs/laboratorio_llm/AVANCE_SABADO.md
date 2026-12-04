@@ -230,9 +230,9 @@ Una misma muestra viaja por los dos caminos a la vez. La speed layer la evalúa 
 
 ## 6. Revisión de este avance
 
-- [ ] Confirmé rama, commit y cambios que no debo sobrescribir.
-- [ ] Las vistas describen el sistema actual y tienen evidencia, o señalan claramente lo pendiente.
-- [ ] El problema está sustentado y no es solamente una idea del agente.
-- [ ] La propuesta cabe en el tiempo disponible y tiene exclusiones explícitas.
-- [ ] Sé qué pruebas o comprobaciones usaré.
-- [ ] Sé qué responsabilidades, interfaces o flujos deben preservarse.
+- [x] Confirmé rama, commit y cambios que no debo sobrescribir.
+- [x] Las vistas describen el sistema actual y tienen evidencia, o señalan claramente lo pendiente.
+- [x] El problema está sustentado y no es solamente una idea del agente.
+- [x] La propuesta cabe en el tiempo disponible y tiene exclusiones explícitas.
+- [x] Sé qué pruebas o comprobaciones usaré.
+- [x] Sé qué responsabilidades, interfaces o flujos deben preservarse.
