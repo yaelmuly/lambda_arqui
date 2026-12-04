@@ -1,0 +1,193 @@
+{
+  "planPath": "docs/superpowers/plans/2026-11-05-levantar-sistema-lambda.md",
+  "statusValues": ["pending", "in_progress", "done", "failed", "skipped"],
+  "summary": {
+    "lastCompletedTask": 17,
+    "currentTask": 18
+  },
+  "tasks": [
+    {
+      "id": 1,
+      "phase": "Preparación",
+      "subject": "Comprobar herramientas y proyecto",
+      "status": "done",
+      "blockedBy": [],
+      "screenshots": [{ "file": "01-herramientas.png", "taken": true }],
+      "notes": "Docker 29.5.3, uv 0.11.19, commit a2ca335. Archivos del proyecto presentes."
+    },
+    {
+      "id": 2,
+      "phase": "Preparación",
+      "subject": "Configurar variables de entorno",
+      "status": "done",
+      "blockedBy": [1],
+      "screenshots": [{ "file": "02-env.png", "taken": true }],
+      "notes": ".env creado con DB_USER=admin y DB_PASSWORD=admin."
+    },
+    {
+      "id": 3,
+      "phase": "Preparación",
+      "subject": "Crear el entorno e instalar dependencias",
+      "status": "done",
+      "blockedBy": [1],
+      "screenshots": [{ "file": "03-dependencias.png", "taken": false }],
+      "notes": "Python 3.12.13, 92 paquetes instalados sin errores. Incluye pandas 3.1.1, mlflow 3.18.0, numpy 2.5.4 y wfdb 4.1.2."
+    },
+    {
+      "id": 4,
+      "phase": "Preparación",
+      "subject": "Preparar MLflow y datos médicos",
+      "status": "done",
+      "blockedBy": [1],
+      "screenshots": [{ "file": "04-mlflow-y-datos.png", "taken": false }],
+      "notes": "batch/mlflow.db creado como archivo de 0 bytes. Existen 100.dat, 100.hea, 100.atr y 100.xws."
+    },
+    {
+      "id": 5,
+      "phase": "Infraestructura y modelo",
+      "subject": "Levantar la infraestructura",
+      "status": "done",
+      "blockedBy": [2, 4],
+      "screenshots": [{ "file": "05-docker.png", "taken": false }],
+      "notes": "Contenedores Up, init-kafka Exited (0), topics ecg_raw y vital_signs creados."
+    },
+    {
+      "id": 6,
+      "phase": "Infraestructura y modelo",
+      "subject": "Entrenar el modelo",
+      "status": "done",
+      "blockedBy": [3, 5],
+      "screenshots": [
+        { "file": "06a-error-pandas.png", "taken": false },
+        { "file": "06b-error-mlflow.png", "taken": false },
+        { "file": "06c-error-mlruns.png", "taken": false },
+        { "file": "06d-entrenamiento.png", "taken": false },
+        { "file": "06e-mlflow.png", "taken": false }
+      ],
+      "notes": "Tres errores antes de entrenar: wfdb con pandas 3, skops con MLflow 3.18 y /mlruns de solo lectura. Resuelto con pandas<3, mlflow<3, artefactos por HTTP y mlflow.db vacío. model_ecg v1 registrado; artefactos en batch/mlruns."
+    },
+    {
+      "id": 7,
+      "phase": "Flujo de datos",
+      "subject": "Levantar la Serving Layer",
+      "status": "done",
+      "blockedBy": [3, 5],
+      "screenshots": [{ "file": "07-api.png", "taken": false }],
+      "notes": "Uvicorn corriendo en http://0.0.0.0:8000."
+    },
+    {
+      "id": 8,
+      "phase": "Flujo de datos",
+      "subject": "Iniciar el sensor",
+      "status": "done",
+      "blockedBy": [3, 5],
+      "screenshots": [{ "file": "08-sensor.png", "taken": false }],
+      "notes": "Conectado a localhost:9092, enviando 100 muestras por segundo a ecg_raw."
+    },
+    {
+      "id": 9,
+      "phase": "Flujo de datos",
+      "subject": "Iniciar la ingesta al Data Lake",
+      "status": "done",
+      "blockedBy": [8],
+      "screenshots": [{ "file": "09-datalake.png", "taken": false }],
+      "notes": "data/datalake/2026-11-05/raw_ecg.jsonl crece de forma continua (11006 a 11290 líneas)."
+    },
+    {
+      "id": 10,
+      "phase": "Flujo de datos",
+      "subject": "Iniciar la Speed Layer",
+      "status": "done",
+      "blockedBy": [6, 8],
+      "screenshots": [{ "file": "10-detector.png", "taken": false }],
+      "notes": "Modelo cargado y escuchando ecg_raw. Guarda cada ventana en cardiac_anomalies; primera anomalía a las 13:01:31. Usa offset latest, por eso no vio las anomalías del minuto 1.2-1.5 de la señal."
+    },
+    {
+      "id": 11,
+      "phase": "Flujo de datos",
+      "subject": "Iniciar el orquestador batch",
+      "status": "done",
+      "blockedBy": [9],
+      "screenshots": [{ "file": "11-scheduler.png", "taken": false }],
+      "notes": "Primer ciclo procesó 42089 registros y guardó la fila de PACIENTE-100 en vitals_daily_batch."
+    },
+    {
+      "id": 12,
+      "phase": "Verificación",
+      "subject": "Comprobar los datos guardados",
+      "status": "done",
+      "blockedBy": [10, 11],
+      "screenshots": [{ "file": "12-datos.png", "taken": false }],
+      "notes": "Data Lake 61165 líneas; cardiac_anomalies 45112 muestras y 3 anomalías; vitals_daily_batch con PACIENTE-100 (56839 muestras del último ciclo)."
+    },
+    {
+      "id": 13,
+      "phase": "Verificación",
+      "subject": "Consultar la API en el navegador",
+      "status": "done",
+      "notes": "Swagger con 5 endpoints. /summary: healthy, 149 anomalías, 1 día batch. /unified/PACIENTE-100: historial batch (81475 muestras) y 20 alertas recientes de la Speed Layer.",
+      "blockedBy": [7, 12],
+      "screenshots": [
+        { "file": "13a-swagger.png", "taken": false },
+        { "file": "13b-summary.png", "taken": false },
+        { "file": "13c-unified.png", "taken": false }
+      ]
+    },
+    {
+      "id": 14,
+      "phase": "Grafana",
+      "subject": "Conectar PostgreSQL",
+      "status": "done",
+      "blockedBy": [5],
+      "screenshots": [{ "file": "14-grafana-conexion.png", "taken": false }],
+      "notes": "Data source PostgreSQL con host postgres:5432: Database Connection OK."
+    },
+    {
+      "id": 15,
+      "phase": "Grafana",
+      "subject": "Crear el panel de la Speed Layer",
+      "status": "done",
+      "blockedBy": [10, 14],
+      "screenshots": [{ "file": "15-grafana-speed.png", "taken": false }],
+      "notes": "Time series con la señal de ECG y puntos rojos en grupos de anomalías, rango Last 5 minutes."
+    },
+    {
+      "id": 16,
+      "phase": "Grafana",
+      "subject": "Crear el panel de la Batch Layer",
+      "status": "done",
+      "blockedBy": [11, 14],
+      "screenshots": [{ "file": "16-grafana-batch.png", "taken": false }],
+      "notes": "Tabla con PACIENTE-100 y sus métricas. Con la query del README, la fecha 2026-11-05 se muestra como 2026-11-04 18:00:00 (Grafana toma el DATE como medianoche UTC y lo pasa a hora local); se corrige con to_char(fecha, 'YYYY-MM-DD')."
+    },
+    {
+      "id": 17,
+      "phase": "Cierre",
+      "subject": "Probar el launcher (opcional)",
+      "status": "done",
+      "optional": true,
+      "blockedBy": [3],
+      "screenshots": [{ "file": "17-launcher.png", "taken": false }],
+      "notes": "La ventana abre con los indicadores de servicios en verde, pero los botones se ven en blanco y sin texto en macOS. Al pulsar Iniciar en Pre-Entrenamiento: module 'subprocess' has no attribute 'STARTUPINFO' (solo existe en Windows)."
+    },
+    {
+      "id": 18,
+      "phase": "Cierre",
+      "subject": "Apagar el sistema",
+      "status": "pending",
+      "blockedBy": [13, 15, 16],
+      "screenshots": [{ "file": "18-apagado.png", "taken": false }],
+      "notes": ""
+    },
+    {
+      "id": 19,
+      "phase": "Cierre",
+      "subject": "Redactar el reporte",
+      "status": "pending",
+      "blockedBy": [18],
+      "screenshots": [],
+      "notes": ""
+    }
+  ],
+  "lastUpdated": "2026-11-05"
+}
