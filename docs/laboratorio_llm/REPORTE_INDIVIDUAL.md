@@ -1,127 +1,210 @@
 # Reporte individual de mejora arquitectónica con apoyo de un LLM
 
-> **Cómo llenar este reporte:** conserva los encabezados y completa cada campo con información verificable. Puedes pedir a tu agente que prepare borradores o diagramas, pero debes revisar cada afirmación contra el repositorio y el entorno donde trabajaste. Sustituye las instrucciones entre corchetes. Si no tienes el dato o no pudiste probarlo, escribe `PENDIENTE` o `NO PROBADO` y explica por qué; no inventes resultados. Incluye diagramas Mermaid que se rendericen en GitHub o VS Code, o adjunta una imagen con su descripción textual.
->
-> **Responsabilidad individual:** aunque el código o una propuesta se haya desarrollado en equipo, este archivo lo completa cada estudiante con su análisis personal. Usa el repositorio compartido como fuente, pero explica con tus palabras qué hace la mejora y cómo verificaste su efecto.
+> **Estado de este archivo:** borrador preparado con el agente a partir del código, los commits y las pruebas ejecutadas. Las secciones marcadas con ✍️ **las escribe Yael** con su propio análisis; el agente no debe inventar aprendizajes ni decisiones. Antes de entregar: revisar cada afirmación, completar las secciones ✍️ y marcar la lista final.
 
 ## 1. Datos de identificación y versión evaluada
 
 | Dato | Información |
 |---|---|
-| Nombre de quien entrega | [Nombre completo] |
-| Grupo y equipo, si aplica | [Grupo; equipo o individual] |
-| Repositorio o copia evaluada | [URL o ruta] |
-| Rama | [Rama] |
-| Commit inicial | [SHA y fecha] |
-| Commit final | [SHA y fecha] |
-| Fecha de elaboración | [AAAA-MM-DD] |
-| Agente/modelo y forma de acceso | [Nombre y versión si está visible; IDE, CLI u otro] |
-| Sistema operativo usado | [Nombre y versión] |
+| Nombre de quien entrega | Yael Muñoz Leanos |
+| Grupo y equipo, si aplica | Individual |
+| Repositorio o copia evaluada | `github.com/yaelmuly/lambda_arqui` (copia de `github.com/jrruiz68/lambda-architecture`) |
+| Rama | `feat/batch-horizon` (base: `main`) |
+| Commit inicial | `a2ca335` · 2026-09-08 ("Correcion en Readme") |
+| Commit final | Código: `3ca8445` (2026-12-04). Entrega: último commit de `feat/batch-horizon` en GitHub |
+| Fecha de elaboración | 2026-12-04 |
+| Agente/modelo y forma de acceso | Claude Code, modelo Claude Opus 5.5 (app de escritorio y extensión de VS Code), con acceso a la copia local |
+| Sistema operativo usado | macOS 27.2 (26B123), arm64 |
 
 ## 2. Resumen ejecutivo
 
-- **Necesidad o problema observado:** [Qué no funcionaba, faltaba o podía mejorarse.]
-- **Mejora propuesta e implementada:** [Qué se hizo en una o dos frases.]
-- **Resultado comprobado:** [Qué evidencia observaste; evita decir “funciona” sin indicar cómo lo sabes.]
-- **Limitación más importante:** [Qué no resolviste o no pudiste probar.]
+- **Necesidad o problema observado:** `GET /unified/{patient_id}` combinaba la vista batch y la speed sin indicar hasta dónde llegaba el batch. Si el scheduler se detenía, la API respondía igual y nada lo avisaba.
+- **Mejora propuesta e implementada:** cada ejecución batch registra en una tabla nueva, `batch_runs`, hasta qué muestra procesó (`processed_until`). `/unified` agrega un bloque `batch_horizon` con ese límite, su antigüedad (`age_seconds`) y las alertas de la speed layer posteriores a él.
+- **Resultado comprobado:** 8 pruebas unitarias pasan. En la pila real (Docker), con el scheduler detenido 190 s, la API reportó `age_seconds = 237.4` y separó 9 alertas posteriores al horizonte. `clinical_view` resultó idéntico al de la versión original en los tres escenarios.
+- **Limitación más importante:** solo se probó en macOS 27.2 arm64 y con un paciente. `speed_alerts_after_horizon` hereda el límite de 20 alertas de la consulta original.
 
 ## 3. Estado inicial y alcance
 
 ### 3.1 Estado del proyecto antes de intervenir
 
-- Commit y rama de partida: [Datos.]
-- Cambios locales previos que se conservaron: [Archivos y propósito; escribe `NINGUNO` solo si se verificó.]
-- Entorno donde se inspeccionó y ejecutó: [SO, versión de runtime, herramientas/servicios relevantes.]
-- Comportamiento inicial que se observó: [Pasos, comando o evidencia.]
+- **Commit y rama de partida:** `master` @ `a2ca335`.
+- **Cambios locales previos que se conservaron:** `docker-compose.override.yml` (MLflow sirve artefactos por HTTP; Postgres en `5434`), `.env` con `DB_PORT=5434` (no se sube), `venv/` con `pandas 2.3.3` y `mlflow 2.22.5`, datos en `data/` y `batch/mlruns`. Detalle en [AVANCE_SABADO.md](AVANCE_SABADO.md) §1.
+- **Entorno donde se inspeccionó y ejecutó:** macOS 27.2 arm64; Python 3.12.13 (venv); Docker 29.5.3 y Compose v5.1.4; PostgreSQL 15.19 en contenedor (zona horaria `Etc/UTC`).
+- **Comportamiento inicial observado:** el 5 de noviembre de 2026, `GET /unified/PACIENTE-100` devolvió el historial batch y 20 alertas, sin información sobre la frescura del batch. El 4 de diciembre lo confirmé de nuevo con la versión original corriendo en `:8001` (archivos `evidencias/*_master.json`).
 
 ### 3.2 Alcance de la mejora
 
-- **Problema y evidencia:** [Indica archivo, error, comportamiento o necesidad que motivó el cambio.]
-- **Persona, proceso o calidad beneficiada:** [Quién se beneficia y de qué manera.]
-- **Qué sí incluye:** [Límite concreto.]
-- **Qué queda fuera:** [Elementos explícitamente no modificados.]
-- **Criterios de aceptación definidos antes de implementar:**
-  1. [Condición observable y cómo verificarla.]
-  2. [Condición observable y cómo verificarla.]
-  3. [Opcional.]
+- **Problema y evidencia:** `serving/query_api.py::get_unified_view()` no consultaba cuándo corrió el batch y filtraba las alertas por `DATE(timestamp) = hoy`. `batch/batch_daily_processor.py` no guardaba ningún registro de sus ejecuciones.
+- **Persona, proceso o calidad beneficiada:** quien consulta o opera el sistema (observabilidad) y la corrección de la vista unificada de Lambda.
+- **Qué sí incluye:** la tabla `batch_runs`, el bloque `batch_horizon` en `/unified` y pruebas automatizadas.
+- **Qué queda fuera:** intervalo del scheduler, modelo de ML, speed layer, Kafka, formato del Data Lake, esquemas de `cardiac_anomalies` y `vitals_daily_batch`, Grafana y `main_launcher.py`.
+- **Criterios de aceptación definidos antes de implementar** (en [AVANCE_SABADO.md](AVANCE_SABADO.md) §4):
+  1. `processed_until` es igual al timestamp más reciente del Data Lake procesado (pytest con JSONL temporal).
+  2. La respuesta separa las alertas antes y después del horizonte, calcula `age_seconds` y avisa cuando no hay batch (pytest con datos fijos).
+  3. Con el scheduler detenido 3 minutos, `age_seconds > 180` en la pila real.
+  4. Los campos anteriores de `/unified` no cambian.
 
 ### 3.3 Decisión de diseño
 
 | Alternativa considerada | Ventaja | Costo o riesgo | Decisión |
 |---|---|---|---|
-| [Alternativa A] | [ ] | [ ] | [Elegida/descartada y razón] |
-| [Alternativa B] | [ ] | [ ] | [Elegida/descartada y razón] |
+| Reto C del manual: endpoint de salud (`/health`) | Sencillo | Solo diría si la API está viva; no resuelve el límite entre las capas batch y speed | Descartada |
+| Calcular el horizonte en la API leyendo el Data Lake | No requiere tabla nueva | La serving layer leería archivos del batch, lo que rompe la separación de responsabilidades y la vista física (la API tendría que acceder al disco del batch) | Descartada |
+| **Tabla `batch_runs` escrita por el batch y leída por la API** | Cada capa conserva su responsabilidad; usa el Postgres existente; se puede probar | Agrega una tabla | **Elegida** |
+| `run_at` con `now()` de Postgres | Menos código | Postgres corre en UTC y los datos en hora local (UTC−6): habría un desfase de 6 h | Descartada; se usa `datetime.now()` de Python |
 
-**Decisión final del estudiante/equipo:** [Qué se autorizó cambiar y por qué.]  
-**Contratos o límites que se debían preservar:** [Responsabilidades, interfaces, formatos, persistencia, flujo batch/rápido, configuración o despliegue, según corresponda a esta versión. No incluyas elementos que no hayas confirmado.]
+**Decisión final del estudiante:** ✍️ *[Confirma con tus palabras por qué elegiste esta mejora.]*
+**Contratos o límites que se debían preservar:** campos existentes de `/unified` (`patient_id`, `architecture_principle`, `clinical_view.*`); rutas `/realtime`, `/batch` y `/summary`; esquemas de `cardiac_anomalies` y `vitals_daily_batch`; tópico `ecg_raw` y formato JSONL; invocación del procesador como script desde `scheduler.py` (`subprocess.run`).
 
 ## 4. Arquitectura antes y después
 
-Las tres vistas deben representar **la misma versión final** e identificar el commit final. Si la mejora no afecta alguna vista, conserva la vista comprobada y explica por qué no cambió. Distingue componentes existentes de propuestas futuras.
+Las tres vistas corresponden al commit de código final `3ca8445`. Las vistas *antes* están en [AVANCE_SABADO.md](AVANCE_SABADO.md) §2.
 
 ### 4.1 Vista estática: componentes y dependencias
 
-**Qué debe mostrar:** módulos, componentes, procesos lógicos o capas; responsabilidades; dependencias o interfaces que participan en la mejora. Nombra los elementos como aparecen en el código. No agregues cajas genéricas que no correspondan a componentes comprobados.
-
 ```mermaid
 flowchart LR
-  %% Reemplaza este ejemplo por componentes reales del repositorio.
-  A["[Componente / módulo]"] -->|"[interfaz, llamada o dato]"| B["[Componente / módulo]"]
+  subgraph FUENTE["Fuente de datos"]
+    RAW[("data/raw/100")]
+    SIM["sensor_simulador.py"]
+  end
+
+  KAFKA{{"Kafka · ecg_raw"}}
+
+  subgraph SPEED["Speed layer"]
+    DET["anomaly_detector.py"]
+  end
+
+  subgraph BATCH["Batch layer"]
+    LAKE["raw_to_datalake.py"]
+    DL[("Data Lake · JSONL por día")]
+    SCH["scheduler.py"]
+    BP["batch_daily_processor.py<br/>load_day_records()<br/>compute_processed_until()"]
+    TR["train_model.py"]
+    MLF["MLflow · model_ecg"]
+  end
+
+  subgraph SERVING["Serving layer"]
+    PG[("PostgreSQL<br/>cardiac_anomalies<br/>vitals_daily_batch<br/><b>batch_runs (nueva)</b>")]
+    API["query_api.py<br/>get_unified_view()<br/><b>fetch_last_batch_run()</b><br/><b>build_unified_response()</b>"]
+    GRAF["Grafana"]
+  end
+
+  RAW --> SIM
+  RAW --> TR
+  SIM -->|"muestras JSON"| KAFKA
+  KAFKA -->|"latest"| DET
+  KAFKA -->|"earliest"| LAKE
+  LAKE -->|"append"| DL
+  SCH -->|"subprocess cada 60 s"| BP
+  DL -->|"lee el día"| BP
+  BP -->|"upsert resumen"| PG
+  BP ==>|"<b>INSERT horizonte</b>"| PG
+  TR --> MLF
+  MLF -->|"carga modelo"| DET
+  DET -->|"INSERT predicciones"| PG
+  PG -->|"consultas"| API
+  PG ==>|"<b>última fila de batch_runs</b>"| API
+  PG --> GRAF
 ```
 
 | Elemento del diagrama | Responsabilidad observada | Archivo, función o configuración | Cambio realizado |
 |---|---|---|---|
-| [Nombre exacto] | [Qué hace] | [Ruta y símbolo] | [Sí/No; explicación] |
+| `batch_daily_processor.py` | Agrega el día del Data Lake y ahora registra su horizonte | `load_day_records()`, `compute_processed_until()`, `run_batch_processor()` | Sí: extracción de la lectura (sin cambiar su lógica) y registro en `batch_runs` |
+| `batch_runs` | Bitácora de ejecuciones batch: `run_at`, `target_date`, `processed_until`, `total_records` | `CREATE TABLE IF NOT EXISTS` en `run_batch_processor()` | Nuevo |
+| `query_api.py` | Sirve las vistas; `/unified` describe ahora el límite batch/speed | `build_batch_horizon()`, `build_unified_response()`, `fetch_last_batch_run()`, `get_unified_view()` | Sí: bloque `batch_horizon` añadido; el resto de la respuesta no cambia |
+| `scheduler.py`, `anomaly_detector.py`, `raw_to_datalake.py`, `sensor_simulador.py`, `train_model.py` | Sin cambios | — | No |
 
-**Descripción y evidencia:** [Explica las relaciones principales y cómo las confirmaste en el código/configuración.]
+**Descripción y evidencia:** las únicas relaciones nuevas son `batch_daily_processor → batch_runs` (escritura) y `batch_runs → query_api` (lectura). El batch sigue sin conocer a la speed layer, y la API sigue sin leer el Data Lake. Verificado con `git diff --stat master..HEAD`: solo cambian `batch/batch_daily_processor.py`, `serving/query_api.py`, `tests/`, `pytest.ini` y `requirements-dev.txt`.
 
 ### 4.2 Vista física: despliegue y entorno de ejecución
 
-**Qué debe mostrar:** equipos o nodos, contenedores de despliegue cuando existan, procesos, servicios externos, almacenes, conexiones y puertos confirmados. Indica en qué sistema operativo y entorno probaste. No presentes una posibilidad como despliegue real.
-
 ```mermaid
 flowchart TB
-  %% Reemplaza este ejemplo por nodos y conexiones comprobados.
-  subgraph N1["[Equipo, contenedor o nodo] — [entorno confirmado]"]
-    A["[Proceso / servicio]"]
+  subgraph HOST["Equipo · macOS 27.2 arm64 · Python 3.12.13 (venv)"]
+    direction LR
+    PY["Scripts Python<br/>sensor · ingesta · detector<br/>scheduler / batch · query_api :8000"]
+    T["pytest (sin servicios)"]
+    FS[("data/datalake")]
   end
-  B[("[Almacén, si aplica]")]
-  A -->|"[protocolo / conexión confirmada]"| B
+
+  subgraph DOCKER["Docker 29.5.3 · Compose v5.1.4"]
+    ZK["zookeeper"]
+    K["kafka :9092"]
+    PG["postgres 15.19 :5434<br/>(TZ Etc/UTC)<br/>+ tabla batch_runs"]
+    ML["mlflow :5001"]
+    GF["grafana :3000"]
+  end
+
+  PY -->|"lee / escribe"| FS
+  PY -->|"localhost:9092"| K
+  PY -->|"localhost:5434"| PG
+  PY -->|"localhost:5001"| ML
+  K --> ZK
+  GF -->|"postgres:5432"| PG
 ```
 
 | Nodo o entorno | Elementos que ejecuta/aloja | Tecnología y versión confirmadas | Evidencia o estado |
 |---|---|---|---|
-| [Nombre] | [Proceso/servicio] | [Tecnología, versión o `PENDIENTE`] | [Archivo, comando, salida] |
+| Equipo (anfitrión) | Scripts Python, API, pytest | macOS 27.2 arm64, Python 3.12.13, pytest 9.2.0 | `venv/bin/python -m pytest -v` |
+| Contenedor `postgres` | Tablas, incluida `batch_runs` | PostgreSQL 15.19, `Etc/UTC` | `SHOW server_version; SHOW timezone;` |
+| Contenedores `kafka`, `zookeeper`, `mlflow`, `grafana` | Sin cambios | Docker 29.5.3 | `docker compose ps` |
 
-**Descripción, diferencias entre entornos y evidencia:** [Explica qué corre localmente, qué corre en contenedores o servicios remotos y qué no pudiste confirmar.]
+**Descripción:** la vista física **no cambia**: no hay contenedores, puertos ni procesos nuevos. La tabla nueva vive en el mismo Postgres. La diferencia de zona horaria entre el anfitrión (UTC−6) y el contenedor (UTC) es la razón por la que `run_at` se genera en Python.
 
 ### 4.3 Vista dinámica: escenario en tiempo de ejecución
 
-**Escenario elegido:** [Describe una ejecución concreta: por ejemplo, una muestra que recorre la ruta existente hasta una consulta, o el uso de la funcionalidad que mejoraste.]  
-**Resultado esperado:** [Qué respuesta o efecto se espera.]  
-**Resultado observado:** [Qué sucedió realmente en la prueba.]
+**Escenario elegido:** el scheduler se detiene mientras sensor, ingesta y detector siguen funcionando. Después se consulta `GET /unified/PACIENTE-100`.
+**Resultado esperado:** `processed_until` deja de avanzar, `age_seconds` supera 180 y las alertas nuevas quedan después del horizonte.
+**Resultado observado:** prueba 2.3 de [PRUEBAS.md](PRUEBAS.md). `processed_until` se quedó en 15:33:25.86, `age_seconds = 237.4` y 9 alertas (15:33:56–15:33:59) aparecen después del horizonte.
 
 ```mermaid
 sequenceDiagram
-  participant U as "[Usuario, proceso o fuente]"
-  participant A as "[Componente real A]"
-  participant B as "[Componente real B]"
-  U->>A: [acción o dato]
-  A->>B: [llamada, evento o escritura]
-  B-->>A: [resultado, si corresponde]
-  A-->>U: [respuesta o efecto]
+  participant SIM as sensor_simulador
+  participant K as Kafka ecg_raw
+  participant DET as anomaly_detector
+  participant LAKE as raw_to_datalake
+  participant DL as Data Lake
+  participant BP as scheduler / batch
+  participant PG as PostgreSQL
+  participant API as query_api
+  participant C as Cliente
+
+  loop cada 60 s (mientras el scheduler corre)
+    BP->>DL: load_day_records(hoy)
+    BP->>PG: upsert vitals_daily_batch
+    BP->>PG: INSERT batch_runs(run_at, processed_until)
+  end
+  Note over BP: scheduler detenido (15:34:13)
+  SIM->>K: sigue publicando
+  par Speed layer
+    K-->>DET: muestra
+    DET->>PG: INSERT cardiac_anomalies
+  and Batch layer (solo ingesta)
+    K-->>LAKE: muestra
+    LAKE->>DL: append JSONL
+  end
+  C->>API: GET /unified/PACIENTE-100
+  API->>PG: últimos 7 días de vitals_daily_batch
+  API->>PG: anomalías de hoy (LIMIT 20)
+  API->>PG: última fila de batch_runs
+  API->>API: build_unified_response(now)
+  API-->>C: clinical_view (sin cambios) + batch_horizon (age 237 s, 9 alertas posteriores)
 ```
 
-**Descripción y evidencia por paso:** [Vincula mensajes con código, logs o prueba. Señala errores, reintentos, asincronía o almacenamiento solo si aplican y fueron confirmados.]
+**Descripción y evidencia por paso:** las ejecuciones batch quedaron registradas en `batch_runs` (3 filas: 15:31:25, 15:32:25 y 15:33:25). La lectura de `batch_runs` ocurre en `fetch_last_batch_run()`. Si la tabla no existe, se captura `psycopg2.errors.UndefinedTable` y se devuelve `never_run` (prueba 2.1). El cálculo de `age_seconds` y la separación de alertas ocurren en `build_batch_horizon()`.
 
 ### 4.4 Correspondencia y efecto de la mejora
 
 | Elemento o relación modificada | Vista estática | Vista física | Vista dinámica | Evidencia en código/prueba |
 |---|---|---|---|---|
-| [Componente, nodo, interfaz o mensaje] | [Qué cambia / no cambia] | [Qué cambia / no cambia] | [Qué cambia / no cambia] | [Archivo, comando, resultado] |
+| Tabla `batch_runs` | Nuevo almacén lógico | Mismo contenedor Postgres | Nuevo `INSERT` en cada ciclo batch | `batch_daily_processor.py`; consulta `SELECT * FROM batch_runs` (3 filas) |
+| `batch_daily_processor → batch_runs` | Nueva relación de escritura | Misma conexión `localhost:5434` | Paso adicional en el ciclo, en la misma transacción | `test_batch_horizon.py`; prueba 2.2 |
+| `batch_runs → query_api` | Nueva relación de lectura | Misma conexión | Tercera consulta en `/unified` | `fetch_last_batch_run()`; pruebas 2.1–2.3 |
+| Respuesta `/unified` | Interfaz extendida (campo nuevo) | — | Respuesta con `batch_horizon` | `test_existing_contract_is_preserved`; comparación de los JSON `*_new` y `*_master` |
 
-**Coherencia entre las vistas:** [Confirma que los nombres y responsabilidades coinciden. Explica los casos en que un componente lógico corre en un entorno físico específico y en qué paso participa en el escenario.]  
-**Pendientes o inferencias:** [Qué elemento no se pudo confirmar, qué se infiere y cómo se comprobaría.]
+**Coherencia entre las vistas:** `batch_daily_processor.py` es un componente lógico de la batch layer que corre en el anfitrión, lanzado por `scheduler.py`, y escribe en el contenedor Postgres. `query_api.py` corre en el anfitrión y lee ese mismo contenedor. Los nombres coinciden en las tres vistas.
+**Pendientes o inferencias:** comportamiento al cambiar de día y con varios pacientes (no probado; ver [PRUEBAS.md](PRUEBAS.md) §3).
 
 ## 5. Implementación y cuidado de la arquitectura
 
@@ -129,51 +212,60 @@ sequenceDiagram
 
 | Archivo | Cambio realizado | Razón | Efecto arquitectónico esperado |
 |---|---|---|---|
-| [Ruta] | [Descripción concreta] | [Problema/criterio] | [Responsabilidad, interfaz, nodo o flujo afectado] |
+| `batch/batch_daily_processor.py` | `load_day_records()` (extracción sin cambio de lógica), `compute_processed_until()` y registro en `batch_runs` | Criterio 1; poder probar sin Postgres | Nueva escritura de la batch layer a la serving layer |
+| `serving/query_api.py` | `build_batch_horizon()`, `build_unified_response()` (funciones puras) y `fetch_last_batch_run()` | Criterios 2–4 | Interfaz `/unified` extendida |
+| `tests/test_batch_horizon.py`, `tests/test_unified_response.py` | 8 pruebas | Verificación automatizada | Ninguno |
+| `pytest.ini`, `requirements-dev.txt` | Configuración de pytest (`pythonpath = .`) y dependencia de desarrollo | Ejecutar pruebas desde la raíz | Ninguno |
 
-- **Responsabilidad que se mantuvo o se reasignó:** [Explica.]
-- **Interfaces/formato/configuración que se conservaron:** [Explica y cita evidencia.]
-- **Cambios descartados por quedar fuera de alcance:** [Explica o `NINGUNO`.]
-- **Revisión del diff:** [Quién/cuándo y qué se detectó o corrigió.]
+- **Responsabilidad que se mantuvo o se reasignó:** se mantuvieron todas. El batch sigue siendo el único que lee el Data Lake; la API sigue leyendo solo Postgres.
+- **Interfaces/formato/configuración que se conservaron:** `clinical_view` resultó idéntico entre la versión original y la nueva (comparación programática en los 3 escenarios). `scheduler.py` sigue lanzando el procesador como script, sin cambios.
+- **Cambios descartados por quedar fuera de alcance:** corregir los 8 avisos previos de `ruff` (como `except` sin tipo); quitar el `LIMIT 20` de las alertas; corregir el mensaje engañoso de `init-kafka`.
+- **Revisión del diff:** revisión crítica con el agente el 4 de diciembre de 2026. Encontró 1 defecto, corregido: los timestamps sin microsegundos se convertían en `NaT`; se corrigió en `3ca8445` con una prueba de regresión que falló antes de la corrección. Otros 3 casos se explicaron sin cambiar código: `ORDER BY run_at` ante una ejecución manual de una fecha anterior, el cambio de día y la diferencia de relojes. Detalle en el resumen de la revisión de [CONTEXTO.md](CONTEXTO.md).
 
 ### 5.2 Pruebas y comprobaciones
 
 | Comando o paso reproducible | Entorno | Resultado esperado | Resultado observado | Evidencia/archivo | Estado |
 |---|---|---|---|---|---|
-| [Comando exacto desde el directorio indicado] | [SO, versiones y servicios] | [ ] | [ ] | [Ruta a log/captura/salida] | [PASA/FALLA/NO PROBADO] |
-
-Separa pruebas automatizadas, comprobaciones manuales y pruebas de integración con infraestructura. Una prueba unitaria o un doble de prueba no demuestra que un servicio real estuvo disponible.
+| `venv/bin/python -m pytest -v` (raíz) | macOS 27.2, Python 3.12.13, sin Docker | 8 pruebas pasan | `8 passed in 0.40s` | [PRUEBAS.md](PRUEBAS.md) §1 | PASA |
+| `curl localhost:8000/unified/PACIENTE-100` sin tabla `batch_runs` | Pila Docker completa | `never_run`, sin error | `never_run`; `clinical_view` idéntico al original | `evidencias/01_*` | PASA |
+| Igual, con el pipeline activo 2 ciclos | Igual | `ok`, horizonte reciente | `age_seconds` 22.2; 3 filas en `batch_runs` | `evidencias/02_*` | PASA |
+| Igual, con el scheduler detenido 190 s | Igual | `age_seconds > 180` | `age_seconds` 237.4; 9 alertas posteriores | `evidencias/03_*` | PASA |
+| Windows / Linux | — | — | — | — | NO PROBADO |
 
 ### 5.3 Portabilidad y diferencias entre sistemas operativos
 
-Completa esta sección si hubo un problema o una propuesta de compatibilidad. Si no aplica, escribe `No se realizaron cambios de portabilidad` y explica qué entorno sí se probó.
-
-- **Problema reproducible:** [Síntoma, SO, versión, comando, error observado.]
-- **Causa confirmada o hipótesis:** [Distingue ambas.]
-- **Ajuste realizado:** [Archivo y cambio mínimo.]
-- **Sistemas/entornos probados:** [Registra versiones y resultado; `NO PROBADO` si aplica.]
-- **Límite de la afirmación de compatibilidad:** [Qué no se verificó.]
+La mejora no es de portabilidad. Los ajustes de portabilidad previos (override de MLflow, `pandas<3`, `mlflow<3`) se conservaron y están documentados en [AVANCE_SABADO.md](AVANCE_SABADO.md) §1.
 
 | Entorno probado | Versión | Comando/caso | Resultado | Evidencia |
 |---|---|---|---|---|
-| [Sistema operativo] | [Versión] | [ ] | [PASA/FALLA/NO PROBADO] | [ ] |
+| macOS arm64 | 27.2 (26B123) | pytest + pruebas de integración 2.1–2.3 | PASA | [PRUEBAS.md](PRUEBAS.md) |
+| Windows / Linux | — | — | NO PROBADO | — |
+
+**Incidente de entorno (no causado por el cambio):** al levantar la pila, Kafka terminó con `NodeExistsException` (Zookeeper conservaba el registro de la sesión anterior). Se resolvió reiniciando solo Kafka (`docker compose up -d kafka`).
 
 ## 6. Uso del agente de LLM
 
-Describe el proceso con transparencia, sin pegar una conversación extensa ni atribuirte automáticamente contenido generado por el agente.
-
 | Tarea solicitada | Qué contexto/instrucción le diste | Qué generó o modificó | Qué verificaste y qué corregiste |
 |---|---|---|---|
-| [Exploración, diseño, código, revisión o documentación] | [Resumen; cita archivo de contexto si ayuda] | [Resultado] | [Comprobación/revisión] |
+| Unificar el kit y el proyecto en un repo | Ubicación del repo nuevo y preferencias (solo copiar archivos, rama `main` + rama de mejora) | Copió el kit a `docs/laboratorio_llm/`, creó `AGENTS.md` y `CONTEXTO.md`, hizo los commits y el push | ✍️ |
+| Pasar el avance al formato de la plantilla | Avance existente + `plantillas/AVANCE_SABADO.md` | Reescribió `AVANCE_SABADO.md` y comprobó cada componente en el código | Quitó una afirmación sin evidencia (motivo del puerto 5434 → `PENDIENTE`) ✍️ |
+| Implementar la mejora | Plan aprobado antes de editar | TDD en dos ciclos; 3 commits de código | ✍️ |
+| Probar en la pila real | Docker encendido | Pruebas 2.1–2.3, comparando con la versión original en `:8001` | ✍️ |
+| Revisión del diff | Revisión crítica del diff | Detectó y corrigió el defecto de los microsegundos | ✍️ |
 
-- **Una sugerencia del agente que acepté:** [Y por qué.]  
-- **Una sugerencia que adapté o rechacé:** [Y por qué.]  
-- **Cómo comprobé que el agente trabajó sobre mi repositorio y versión:** [Evidencia.]  
-- **Información que no se compartió con el agente:** [Secretos/datos excluidos o `NO APLICA` con motivo.]
+- **Una sugerencia del agente que acepté:** commitear `docker-compose.override.yml` como evidencia del ajuste de portabilidad. ✍️ *[Por qué.]*
+- **Una sugerencia que adapté o rechacé:** el agente recomendó fusionar los historiales (`git merge --allow-unrelated-histories`) para conservar el commit del kit del 21 de noviembre; elegí solo copiar archivos. ✍️ *[Por qué.]*
+- **Cómo comprobé que el agente trabajó sobre mi repositorio y versión:** reportó rama `master` @ `a2ca335`, rutas reales (`serving/query_api.py::get_unified_view()`) y salidas de comandos en mi equipo (`Python 3.12.13`, `Docker 29.5.3`). ✍️
+- **Información que no se compartió con el agente:** el agente pudo ver `.env` (credenciales por defecto `admin/admin`, las mismas de `.env.example`); no se subió al repositorio. No se compartieron otros secretos. ✍️ *[Confirma.]*
 
-## 7. Reflexión individual
+## 7. Reflexión individual ✍️
 
-Responde con ejemplos de tu trabajo, no con frases generales:
+> Esta sección la escribe Yael. Ideas basadas en lo que ocurrió, para que elijas y desarrolles con tus palabras (bórralas al terminar):
+> - La diferencia entre *batch atrasado pero preciso* y *speed inmediato*, ahora visible en `age_seconds`.
+> - Por qué el horizonte se registra en Postgres y no se calcula en la API leyendo el Data Lake.
+> - El desfase UTC frente a hora local entre el contenedor y el anfitrión.
+> - El defecto de los microsegundos: una prueba unitaria encontró algo que la prueba real no habría mostrado (ocurre una vez por millón).
+> - El incidente de Kafka: un fallo de infraestructura que parecía un error de código.
 
 1. ¿Qué entendiste sobre la arquitectura que no tenías claro antes? [Respuesta.]
 2. ¿Qué decisión de diseño tomaste o defendiste personalmente? [Decisión y fundamento.]
@@ -183,22 +275,20 @@ Responde con ejemplos de tu trabajo, no con frases generales:
 
 ## 8. Reproducción y archivos de entrega
 
-Indica instrucciones probadas para que otra persona reproduzca la comprobación principal. No incluyas credenciales ni secretos.
-
-1. [Prerrequisitos y versiones.]  
-2. [Preparación/configuración con valores de ejemplo seguros.]  
-3. [Directorio y comando exactos.]  
-4. [Señal que indica el resultado esperado.]  
-5. [Cómo detener o limpiar la ejecución, si aplica.]  
-6. [Límites o pasos que no se pudieron reproducir.]  
+1. **Prerrequisitos:** macOS (probado en 27.2 arm64), Python 3.12, Docker Desktop. Entorno virtual con `pip install -r requirements.txt -r requirements-dev.txt "pandas<3" "mlflow<3"`.
+2. **Configuración:** `cp .env.example .env` y poner `DB_PORT=5434` (coincide con `docker-compose.override.yml`). Modelo entrenado: `venv/bin/python batch/train_model.py`.
+3. **Pruebas unitarias** (raíz del repo): `venv/bin/python -m pytest -v`. Señal: `8 passed`.
+4. **Integración:** `docker compose up -d`; lanzar `serving/query_api.py`, `streaming/raw_to_datalake.py`, `streaming/anomaly_detector.py`, `data_sources/sensor_simulador.py` y `batch/scheduler.py`. Tras ~2 min, `curl localhost:8000/unified/PACIENTE-100`. Señal: `"batch_horizon": {"status": "ok", ...}`. Detener el scheduler 3 min y repetir: `age_seconds > 180`.
+5. **Detener:** Ctrl+C en cada proceso y `docker compose stop`.
+6. **Límites:** si Kafka termina con `NodeExistsException`, ejecutar `docker compose up -d kafka` y relanzar los scripts. No probado fuera de macOS.
 
 ### Lista de archivos enlazados
 
-- [Código o diff relevante](ruta relativa)
-- [Propuesta/decisión](ruta relativa)
-- [Pruebas y evidencias](ruta relativa)
-- [Contexto/arquitectura](ruta relativa)
-- [Commit final](SHA)
+- [Código: batch](../../batch/batch_daily_processor.py) · [Código: serving](../../serving/query_api.py)
+- [Propuesta/decisión](AVANCE_SABADO.md)
+- [Pruebas y evidencias](PRUEBAS.md) · [Respuestas JSON](evidencias/)
+- [Contexto](CONTEXTO.md) · [Acuerdos con el agente](../../AGENTS.md)
+- Commit final de código: `3ca8445`
 
 ## 9. Lista de revisión antes de entregar
 
