@@ -1,6 +1,6 @@
 # Reporte individual de mejora arquitectónica con apoyo de un LLM
 
-> **Estado de este archivo:** borrador preparado con el agente a partir del código, los commits y las pruebas ejecutadas. Las secciones marcadas con ✍️ **las escribe Yael** con su propio análisis; el agente no debe inventar aprendizajes ni decisiones. Antes de entregar: revisar cada afirmación, completar las secciones ✍️ y marcar la lista final.
+> **Cómo se elaboró:** el agente redactó este reporte a partir del código, los commits y las pruebas ejecutadas. Las decisiones y la reflexión (§3.3, §6 y §7) se basan en las respuestas de Yael; el agente no agregó aprendizajes por su cuenta.
 
 ## 1. Datos de identificación y versión evaluada
 
@@ -53,7 +53,7 @@
 | **Tabla `batch_runs` escrita por el batch y leída por la API** | Cada capa conserva su responsabilidad; usa el Postgres existente; se puede probar | Agrega una tabla | **Elegida** |
 | `run_at` con `now()` de Postgres | Menos código | Postgres corre en UTC y los datos en hora local (UTC−6): habría un desfase de 6 h | Descartada; se usa `datetime.now()` de Python |
 
-**Decisión final del estudiante:** ✍️ *[Confirma con tus palabras por qué elegiste esta mejora.]*
+**Decisión final del estudiante:** elegí el horizonte batch porque ataca el núcleo de la arquitectura Lambda: el punto donde se juntan la vista batch y la vista speed. Un endpoint de salud solo diría si la API está viva. Además, cabía en mi tiempo disponible (6 horas por semana): no agrega servicios y se puede probar con y sin infraestructura. Autoricé cambiar `batch_daily_processor.py` y `query_api.py` y agregar pruebas, sin tocar el resto de las capas.
 **Contratos o límites que se debían preservar:** campos existentes de `/unified` (`patient_id`, `architecture_principle`, `clinical_view.*`); rutas `/realtime`, `/batch` y `/summary`; esquemas de `cardiac_anomalies` y `vitals_daily_batch`; tópico `ecg_raw` y formato JSONL; invocación del procesador como script desde `scheduler.py` (`subprocess.run`).
 
 ## 4. Arquitectura antes y después
@@ -247,31 +247,31 @@ La mejora no es de portabilidad. Los ajustes de portabilidad previos (override d
 
 | Tarea solicitada | Qué contexto/instrucción le diste | Qué generó o modificó | Qué verificaste y qué corregiste |
 |---|---|---|---|
-| Unificar el kit y el proyecto en un repo | Ubicación del repo nuevo y preferencias (solo copiar archivos, rama `main` + rama de mejora) | Copió el kit a `docs/laboratorio_llm/`, creó `AGENTS.md` y `CONTEXTO.md`, hizo los commits y el push | ✍️ |
-| Pasar el avance al formato de la plantilla | Avance existente + `plantillas/AVANCE_SABADO.md` | Reescribió `AVANCE_SABADO.md` y comprobó cada componente en el código | Quitó una afirmación sin evidencia (motivo del puerto 5434 → `PENDIENTE`) ✍️ |
-| Implementar la mejora | Plan aprobado antes de editar | TDD en dos ciclos; 3 commits de código | ✍️ |
-| Probar en la pila real | Docker encendido | Pruebas 2.1–2.3, comparando con la versión original en `:8001` | ✍️ |
-| Revisión del diff | Revisión crítica del diff | Detectó y corrigió el defecto de los microsegundos | ✍️ |
+| Unificar el kit y el proyecto en un repo | Ubicación del repo nuevo y preferencias (solo copiar archivos, rama `main` + rama de mejora) | Copió el kit a `docs/laboratorio_llm/`, creó `AGENTS.md` y `CONTEXTO.md`, hizo los commits y el push | Elegí el repo destino, la forma de unir (copiar archivos) y la estructura de ramas. Hice yo el push final de `main` |
+| Pasar el avance al formato de la plantilla | Avance existente + `plantillas/AVANCE_SABADO.md` | Reescribió `AVANCE_SABADO.md` y comprobó cada componente en el código | El agente quitó una afirmación sin evidencia ("el 5432 estaba ocupado"). Después lo investigamos en el log de Postgres de Homebrew y quedó registrado como inferencia, no como hecho |
+| Implementar la mejora | Plan aprobado antes de editar | TDD en dos ciclos; 3 commits de código | Aprobé el plan de archivos y pasos antes de cualquier edición, como pide `AGENTS.md` |
+| Probar en la pila real | Docker encendido | Pruebas 2.1–2.3, comparando con la versión original en `:8001` | Pedí probar en la pila real y no solo con pytest |
+| Revisión del diff | Revisión crítica del diff | Detectó y corrigió el defecto de los microsegundos | Decidí revisarlo yo antes de fusionar la rama a `main` |
 
-- **Una sugerencia del agente que acepté:** commitear `docker-compose.override.yml` como evidencia del ajuste de portabilidad. ✍️ *[Por qué.]*
-- **Una sugerencia que adapté o rechacé:** el agente recomendó fusionar los historiales (`git merge --allow-unrelated-histories`) para conservar el commit del kit del 21 de noviembre; elegí solo copiar archivos. ✍️ *[Por qué.]*
-- **Cómo comprobé que el agente trabajó sobre mi repositorio y versión:** reportó rama `master` @ `a2ca335`, rutas reales (`serving/query_api.py::get_unified_view()`) y salidas de comandos en mi equipo (`Python 3.12.13`, `Docker 29.5.3`). ✍️
-- **Información que no se compartió con el agente:** el agente pudo ver `.env` (credenciales por defecto `admin/admin`, las mismas de `.env.example`); no se subió al repositorio. No se compartieron otros secretos. ✍️ *[Confirma.]*
+- **Una sugerencia del agente que acepté:** commitear `docker-compose.override.yml`. Sin ese archivo, otra persona con macOS no podría entrenar el modelo, y es la evidencia del ajuste de portabilidad que hice en noviembre.
+- **Una sugerencia que adapté o rechacé:** el agente recomendó fusionar los historiales (`git merge --allow-unrelated-histories`) para conservar en el mismo repo el commit del kit del 21 de noviembre. Elegí solo copiar los archivos. El commit original sigue en mi copia local `Kit_Lambda_LLM`.
+- **Cómo comprobé que el agente trabajó sobre mi repositorio y versión:** reportó rama `master` @ `a2ca335`, rutas reales (`serving/query_api.py::get_unified_view()`) y salidas de comandos en mi equipo (`Python 3.12.13`, `Docker 29.5.3`).
+- **Información que no se compartió con el agente:** el agente pudo ver `.env` (credenciales por defecto `admin/admin`, las mismas de `.env.example`); no se subió al repositorio. No se compartieron otros secretos.
 
-## 7. Reflexión individual ✍️
+## 7. Reflexión individual
 
-> Esta sección la escribe Yael. Ideas basadas en lo que ocurrió, para que elijas y desarrolles con tus palabras (bórralas al terminar):
-> - La diferencia entre *batch atrasado pero preciso* y *speed inmediato*, ahora visible en `age_seconds`.
-> - Por qué el horizonte se registra en Postgres y no se calcula en la API leyendo el Data Lake.
-> - El desfase UTC frente a hora local entre el contenedor y el anfitrión.
-> - El defecto de los microsegundos: una prueba unitaria encontró algo que la prueba real no habría mostrado (ocurre una vez por millón).
-> - El incidente de Kafka: un fallo de infraestructura que parecía un error de código.
+1. **¿Qué entendiste sobre la arquitectura que no tenías claro antes?**
+   La importancia de separar responsabilidades entre capas. Una alternativa para saber hasta dónde llega el batch era que la API leyera el Data Lake directamente, pero eso habría hecho que la serving layer dependiera de los archivos del batch. La solución correcta fue que el batch deje su propio horizonte en Postgres (`batch_runs`) y que la API solo lo lea. Así cada capa sigue haciendo una sola cosa y se comunican por el almacén que ya compartían.
+   También aprendí a distinguir fallos de infraestructura de fallos de código. Al levantar el sistema, el sensor, la ingesta y el detector fallaron con `Invalid file object: None`, lo que parecía un error en los scripts. La causa real estaba en otra capa: Kafka no había arrancado porque Zookeeper conservaba el registro del broker de la sesión anterior (`NodeExistsException`). Bastó con reiniciar Kafka; el código no se tocó.
 
-1. ¿Qué entendiste sobre la arquitectura que no tenías claro antes? [Respuesta.]
-2. ¿Qué decisión de diseño tomaste o defendiste personalmente? [Decisión y fundamento.]
-3. ¿Qué evidencia te permite decir que la mejora funciona o qué te impide afirmarlo todavía? [Respuesta.]
-4. ¿Qué límite o riesgo arquitectónico revisarías en una siguiente iteración? [Respuesta.]
-5. ¿Qué harías distinto al trabajar con un agente la próxima vez? [Respuesta.]
+2. **¿Qué decisión de diseño tomaste o defendiste personalmente?**
+   El cambio en la arquitectura: que el horizonte batch viva en una tabla nueva de Postgres, escrita por `batch_daily_processor.py` y leída por `query_api.py`. Lo preferí frente a calcularlo dentro de la API leyendo el Data Lake, porque así no cambia la vista física (ni contenedores ni procesos nuevos) y solo aparecen dos relaciones en la vista estática. Además, la respuesta existente de `/unified` se conserva intacta y solo se agrega `batch_horizon`.
+
+3. **¿Qué evidencia te permite decir que la mejora funciona o qué te impide afirmarlo todavía?**
+   Las 8 pruebas automatizadas pasan, y en la pila real comparé la API nueva con la original contra la misma base de datos. Con el scheduler detenido 190 s, la nueva reportó `age_seconds = 237.4` y 9 alertas posteriores al horizonte, mientras la original no indicaba nada. `clinical_view` fue idéntico en los tres escenarios. Lo que me impide generalizar: solo lo probé en macOS 27.2 arm64, con un paciente y sin pasar por la medianoche.
+
+4. **¿Qué límite o riesgo arquitectónico revisarías en una siguiente iteración?**
+   `speed_alerts_after_horizon` sale de la consulta original, que trae solo las 20 alertas más recientes del día. Si se acumulan más de 20 alertas después del horizonte, la respuesta no las muestra todas. También revisaría el horizonte por paciente (hoy es global) y el comportamiento al cambiar de día.
 
 ## 8. Reproducción y archivos de entrega
 
@@ -303,4 +303,4 @@ La mejora no es de portabilidad. Los ajustes de portabilidad previos (override d
 - [x] Los resultados no probados y las limitaciones se declaran claramente.
 - [x] Los cambios previos del repositorio se conservaron y los cambios propios se identifican.
 - [ ] Revisé personalmente los diagramas, el diff, las pruebas y las conclusiones.
-- [ ] El reporte incluye mi análisis individual aunque la implementación sea compartida.
+- [x] El reporte incluye mi análisis individual aunque la implementación sea compartida.
